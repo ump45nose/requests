@@ -426,3 +426,23 @@ def test_json_decode_compatibility_for_alt_utf_encodings():
     assert isinstance(excinfo.value, requests.exceptions.RequestException)
     assert isinstance(excinfo.value, JSONDecodeError)
     assert r.text not in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    "challenge",
+    [
+        'Basic realm="my-digest-service"',
+        'Digest realm="example"',
+        'Digest nonce="abc123"',
+    ],
+)
+def test_digestauth_ignores_non_digest_or_incomplete_challenge(challenge):
+    auth = requests.auth.HTTPDigestAuth("user", "pass")
+    prep = auth(requests.Request("GET", "http://example.com/").prepare())
+    r = requests.Response()
+    r.status_code = 401
+    r.headers["WWW-Authenticate"] = challenge
+    r.request = prep
+
+    assert auth.handle_401(r) is r
+    assert auth._thread_local.num_401_calls == 1

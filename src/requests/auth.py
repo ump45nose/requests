@@ -290,30 +290,36 @@ class HTTPDigestAuth(AuthBase):
                 seek(self._thread_local.pos)
         s_auth = r.headers.get("www-authenticate", "")
 
-        if "digest" in s_auth.lower() and self._thread_local.num_401_calls < 2:
-            self._thread_local.num_401_calls += 1
+        if (
+            re.search(r"(?:^|,)\s*digest\s", s_auth, flags=re.IGNORECASE)
+            and self._thread_local.num_401_calls < 2
+        ):
             pat = re.compile(r"digest ", flags=re.IGNORECASE)
-            self._thread_local.chal = parse_dict_header(pat.sub("", s_auth, count=1))
+            chal = parse_dict_header(pat.sub("", s_auth, count=1))
 
-            # Consume content and release the original connection
-            # to allow our new request to reuse the same one.
-            r.content
-            r.close()
-            prep = r.request.copy()
-            cookie_jar = cast("CookieJar", prep._cookies)
-            extract_cookies_to_jar(cookie_jar, r.request, r.raw)
-            prep.prepare_cookies(cookie_jar)
+            if "realm" in chal and "nonce" in chal:
+                self._thread_local.num_401_calls += 1
+                self._thread_local.chal = chal
 
-            _digest_auth = self.build_digest_header(
-                cast(str, prep.method), cast(str, prep.url)
-            )
-            if _digest_auth:
-                prep.headers["Authorization"] = _digest_auth
-            _r = r.connection.send(prep, **kwargs)
-            _r.history.append(r)
-            _r.request = prep
+                # Consume content and release the original connection
+                # to allow our new request to reuse the same one.
+                r.content
+                r.close()
+                prep = r.request.copy()
+                cookie_jar = cast("CookieJar", prep._cookies)
+                extract_cookies_to_jar(cookie_jar, r.request, r.raw)
+                prep.prepare_cookies(cookie_jar)
 
-            return _r
+                _digest_auth = self.build_digest_header(
+                    cast(str, prep.method), cast(str, prep.url)
+                )
+                if _digest_auth:
+                    prep.headers["Authorization"] = _digest_auth
+                _r = r.connection.send(prep, **kwargs)
+                _r.history.append(r)
+                _r.request = prep
+
+                return _r
 
         self._thread_local.num_401_calls = 1
         return r
