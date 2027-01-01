@@ -512,6 +512,16 @@ def test_requote_uri_with_unquoted_percents(uri, expected):
             "http://example.com/?a=%300",
             "http://example.com/?a=00",
         ),
+        (
+            # Non-ASCII Unicode digits are not HEXDIG (RFC 3986 section 2.1)
+            "http://example.com/%\uff14\uff11",
+            "http://example.com/%\uff14\uff11",
+        ),
+        (
+            # Arabic-Indic digits are not HEXDIG either
+            "http://example.com/%\u06630",
+            "http://example.com/%\u06630",
+        ),
     ),
 )
 def test_unquote_unreserved(uri, expected):

@@ -695,7 +695,11 @@ def unquote_unreserved(uri: str) -> str:
     parts = uri.split("%")
     for i in range(1, len(parts)):
         h = parts[i][0:2]
-        if len(h) == 2 and h.isalnum():
+        # RFC 3986 section 2.1 defines pct-encoded as "%" HEXDIG HEXDIG, where
+        # HEXDIG is ASCII only. ``str.isalnum()`` and ``int(..., 16)`` also
+        # accept non-ASCII Unicode digits, so require ASCII here to avoid
+        # decoding a sequence made of fullwidth digits into "A".
+        if len(h) == 2 and h.isascii() and h.isalnum():
             try:
                 c = chr(int(h, 16))
             except ValueError:
